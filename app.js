@@ -62,7 +62,10 @@ async function load() {
   render();
   if (useLocal) { if (cfg.token) push(); else showSync("محفوظ على هذا الجهاز"); }
 }
-function persist() { localStorage.setItem(LS_LIB, JSON.stringify(lib)); }
+function persist() {
+  try { localStorage.setItem(LS_LIB, JSON.stringify(lib)); }
+  catch { showSync("مساحة الجهاز ممتلئة – فعّل المزامنة من ⚙ لحفظ الصور"); }
+}
 
 /* ---------- posters (decrypted on demand) ---------- */
 const posterCache = new Map();
@@ -239,6 +242,56 @@ $("#delBtn").onclick = () => {
   if (!editing || !confirm(`حذف "${editing.title}"؟`)) return;
   lib.items = lib.items.filter(i => i !== editing);
   $("#dlg").close(); commit();
+};
+
+/* ---------- bulk add: many covers at once ---------- */
+let bulkItems = [];
+const nameFromFile = f => f.name.replace(/\.[^.]+$/, "").replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
+async function addBulkFiles(files) {
+  for (const f of files) {
+    if (!f.type.startsWith("image/")) continue;
+    try { bulkItems.push({ title: nameFromFile(f), poster: await resizeImage(f) }); } catch {}
+  }
+  renderBulk();
+}
+function renderBulk() {
+  $("#bulkTitle").textContent = `إضافة متعددة (${bulkItems.length})`;
+  $("#bulkSave").disabled = !bulkItems.length;
+  $("#bulkRows").innerHTML = bulkItems.map((b, i) => `
+    <div class="bulk-row" data-i="${i}">
+      <img src="${b.poster}" alt="">
+      <button type="button" class="rm" aria-label="إزالة">✕</button>
+      <input value="${esc(b.title)}" placeholder="الاسم">
+    </div>`).join("");
+}
+$("#bulkFiles").onchange = async e => {
+  const files = [...e.target.files]; e.target.value = "";
+  if (!files.length) return;
+  bulkItems = [];
+  const d = $("#bulk");
+  d.querySelectorAll("#bulkLists input").forEach(c => c.checked = c.name === (tab === "all" ? "later" : tab));
+  $("#bulkGenre").value = "";
+  $("#bulkRows").innerHTML = `<p class="hint">جاري تجهيز ${files.length} صورة…</p>`;
+  d.returnValue = ""; d.showModal();
+  await addBulkFiles(files);
+};
+$("#bulkMore").onchange = async e => { const files = [...e.target.files]; e.target.value = ""; await addBulkFiles(files); };
+$("#bulkRows").oninput = e => { const r = e.target.closest(".bulk-row"); if (r) bulkItems[r.dataset.i].title = e.target.value; };
+$("#bulkRows").onclick = e => {
+  if (!e.target.classList.contains("rm")) return;
+  bulkItems.splice(e.target.closest(".bulk-row").dataset.i, 1); renderBulk();
+};
+$("#bulk").onclose = () => {
+  if ($("#bulk").returnValue !== "save" || !bulkItems.length) { bulkItems = []; return; }
+  const lists = [...document.querySelectorAll("#bulkLists input:checked")].map(c => c.name);
+  const genre = $("#bulkGenre").value.trim(), t = Date.now().toString(36);
+  const added = bulkItems.filter(b => b.title.trim()).map((b, i) => ({
+    id: `u${t}${i}`, title: b.title.trim(), year: "", rating: "", genre, lists: lists.length ? lists : ["later"], poster: b.poster,
+  }));
+  lib.items.unshift(...added);
+  bulkItems = [];
+  commit();
+  showSync(`أُضيف ${added.length} عنوان`, cfg.token ? 0 : 3000);
 };
 
 $("#settingsBtn").onclick = () => {

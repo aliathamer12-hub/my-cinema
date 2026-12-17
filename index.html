@@ -51,6 +51,7 @@
 <p id="empty" class="empty" hidden>لا توجد عناصر هنا.</p>
 
 <button class="fab" id="addBtn" aria-label="إضافة">＋</button>
+<label class="fab fab2" title="إضافة عدة صور" aria-label="إضافة عدة صور">⧉<input type="file" id="bulkFiles" accept="image/*" multiple hidden></label>
 <div id="syncBadge" class="sync-badge" hidden></div>
 
 <!-- Details / edit dialog -->
@@ -91,6 +92,28 @@
       <span class="spacer"></span>
       <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>
       <button class="btn primary" value="save" id="saveBtn">حفظ</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Bulk add dialog -->
+<dialog id="bulk">
+  <form method="dialog" class="sheet">
+    <div class="sheet-head"><h2 id="bulkTitle">إضافة متعددة</h2><button class="icon-btn" value="cancel" formnovalidate>✕</button></div>
+    <div class="sheet-body col">
+      <fieldset class="lists" id="bulkLists">
+        <label><input type="checkbox" name="continue"> تابع المشاهدة</label>
+        <label><input type="checkbox" name="favorites"> المفضلة</label>
+        <label><input type="checkbox" name="later"> شاهد لاحقاً</label>
+      </fieldset>
+      <label>النوع لكل العناوين (اختياري)<input id="bulkGenre" list="genreList" placeholder="اكشن، دراما…"></label>
+      <div id="bulkRows" class="bulk-rows"></div>
+    </div>
+    <div class="sheet-foot">
+      <label class="btn ghost">صور أخرى<input type="file" id="bulkMore" accept="image/*" multiple hidden></label>
+      <span class="spacer"></span>
+      <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>
+      <button class="btn primary" value="save" id="bulkSave">حفظ الكل</button>
     </div>
   </form>
 </dialog>
