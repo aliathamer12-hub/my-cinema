@@ -468,5 +468,10 @@ async function start() {
   await load();
 }
 
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+// Always pick up new versions: check for an updated service worker on every open, reload once when it takes over
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}
 restoreSession().then(ok => ok ? start() : ($("#lockScreen").hidden = false, $("#pw").focus()));

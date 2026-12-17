@@ -180,3 +180,7 @@ html,body{overflow-x:hidden}
   .fab{width:52px;height:52px;font-size:26px;inset-inline-start:16px;bottom:calc(16px + env(safe-area-inset-bottom))}
   .fab2{inset-inline-start:78px;width:44px;height:44px;bottom:calc(20px + env(safe-area-inset-bottom))}
 }
+
+/* poster image above the placeholder title; badges above the image */
+.poster img{position:absolute;inset:0;z-index:1}
+.poster .badge,.poster .ep,.poster .heart{z-index:2}
