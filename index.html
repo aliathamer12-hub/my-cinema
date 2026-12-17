@@ -68,7 +68,8 @@
         <input type="file" id="posterFile" accept="image/*" hidden>
       </label>
       <div class="fields">
-        <label>الاسم<input name="title" required></label>
+        <label class="ac-wrap">الاسم<input name="title" required autocomplete="off" placeholder="اكتب أول حروف الاسم…"><div class="ac" id="ac" hidden></div></label>
+        <div class="links" id="links"></div>
         <div class="row">
           <label>السنة<input name="year" inputmode="numeric" maxlength="4"></label>
           <label>التقييم<input name="rating" inputmode="decimal" maxlength="3"></label>
@@ -89,6 +90,7 @@
     </div>
     <div class="sheet-foot">
       <button type="button" class="btn danger" id="delBtn">حذف</button>
+      <a class="btn watch" id="watchBtn" target="_blank" rel="noopener">▶ مشاهدة</a>
       <span class="spacer"></span>
       <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>
       <button class="btn primary" value="save" id="saveBtn">حفظ</button>

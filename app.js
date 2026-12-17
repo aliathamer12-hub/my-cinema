@@ -139,6 +139,7 @@ async function openEditor(it) {
   for (const k of ["title", "year", "rating", "genre", "season", "episode"]) f.elements[k].value = d[k] ?? "";
   for (const k of Object.keys(LIST_NAMES)) f.elements[k].checked = d.lists.includes(k);
   $("#posterPreview").src = "";
+  pickedMeta = null; $("#ac").hidden = true; updateLinks(d);
   $("#dlg").returnValue = ""; $("#dlg").showModal();
   if (d.poster) $("#posterPreview").src = await posterURL(d.poster);
 }
@@ -168,6 +169,7 @@ function saveEditor() {
     title, year: f.year.value.trim(), rating: f.rating.value.trim(), genre: f.genre.value.trim(),
     lists: Object.keys(LIST_NAMES).filter(k => f[k].checked),
   });
+  if (pickedMeta) { it.imdb = pickedMeta.imdb; it.type = pickedMeta.type; }
   const s = parseInt(f.season.value), e = parseInt(f.episode.value);
   if (s) { it.season = s; it.episode = e || 1; } else { delete it.season; delete it.episode; }
   if (newPoster) it.poster = newPoster;
@@ -244,6 +246,83 @@ $("#delBtn").onclick = () => {
   $("#dlg").close(); commit();
 };
 
+/* ---------- movie info: search + auto-fill (Cinemeta / IMDb data, no key needed) ---------- */
+const META = "https://v3-cinemeta.strem.io";
+const GENRES_AR = { Action: "اكشن", Adventure: "مغامرة", Animation: "رسوم متحركة", Biography: "سيرة ذاتية", Comedy: "كوميدي",
+  Crime: "جريمة", Documentary: "وثائقي", Drama: "دراما", Family: "عائلي", Fantasy: "فانتازيا", History: "تاريخي", Horror: "رعب",
+  Music: "موسيقي", Musical: "موسيقي", Mystery: "غموض", Romance: "رومانسي", "Sci-Fi": "خيال علمي", Sport: "رياضي",
+  Thriller: "اثارة", War: "حرب", Western: "غربي", "Reality-TV": "واقعي", "Talk-Show": "حواري", "Game-Show": "مسابقات" };
+let pickedMeta = null, acTimer, acSeq = 0;
+
+async function searchTitles(q) {
+  const get = type => fetch(`${META}/catalog/${type}/top/search=${encodeURIComponent(q)}.json`)
+    .then(r => r.json()).then(j => (j.metas || []).slice(0, 6)).catch(() => []);
+  const [m, s] = await Promise.all([get("movie"), get("series")]);
+  const out = [];
+  for (let i = 0; i < 6; i++) { if (m[i]) out.push(m[i]); if (s[i]) out.push(s[i]); }
+  const ql = q.toLowerCase();
+  return out.sort((a, b) => (b.name.toLowerCase().startsWith(ql) ? 1 : 0) - (a.name.toLowerCase().startsWith(ql) ? 1 : 0)).slice(0, 8);
+}
+async function getDetails(type, id) {
+  try {
+    const m = (await (await fetch(`${META}/meta/${type}/${id}.json`)).json()).meta || {};
+    return {
+      imdb: id, type, title: m.name, year: String(m.year || m.releaseInfo || "").slice(0, 4),
+      rating: m.imdbRating || "", genre: (m.genres || m.genre || []).map(g => GENRES_AR[g] || g)[0] || "",
+      poster: `https://images.metahub.space/poster/medium/${id}/img`,
+    };
+  } catch { return null; }
+}
+function looksLikeName(s) { return s.length >= 2 && !/^(img|dsc|pxl|screenshot|photo|image|whatsapp)\b|^\d+$/i.test(s); }
+
+function updateLinks(it) {
+  const t = (it && it.title) || "", y = (it && it.year) || "";
+  const q = encodeURIComponent(t);
+  $("#links").innerHTML = !t ? "" : [
+    `<a class="imdb" target="_blank" rel="noopener" href="${it.imdb ? `https://www.imdb.com/title/${it.imdb}/` : `https://www.imdb.com/find/?q=${q}`}">IMDb${it.rating ? " ★ " + esc(it.rating) : ""}</a>`,
+    `<a target="_blank" rel="noopener" href="https://www.rottentomatoes.com/search?search=${q}">Rotten Tomatoes</a>`,
+    `<a target="_blank" rel="noopener" href="https://letterboxd.com/search/${q}/">Letterboxd</a>`,
+    `<a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t + " " + y + " trailer")}">الإعلان ▶</a>`,
+    `<a target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(t + " " + y)}">Google</a>`,
+  ].join("");
+  const w = $("#watchBtn");
+  w.hidden = !t;
+  // JustWatch: shows where the title is legally available to stream in Iraq (works on any network)
+  w.href = `https://www.justwatch.com/iq/search?q=${q}`;
+}
+
+const titleInput = $("#form").elements.title;
+titleInput.addEventListener("input", () => {
+  pickedMeta = null;
+  clearTimeout(acTimer);
+  const q = titleInput.value.trim();
+  if (q.length < 2) { $("#ac").hidden = true; return; }
+  acTimer = setTimeout(async () => {
+    const seq = ++acSeq;
+    $("#ac").hidden = false; $("#ac").innerHTML = `<p class="hint">جاري البحث…</p>`;
+    const res = await searchTitles(q);
+    if (seq !== acSeq) return;
+    $("#ac").innerHTML = res.length ? res.map(r => `
+      <button type="button" data-id="${esc(r.id)}" data-type="${esc(r.type)}">
+        <img src="${esc(r.poster || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+        <span><b>${esc(r.name)}</b><small>${esc(r.releaseInfo || "")} • ${r.type === "series" ? "مسلسل" : "فيلم"}</small></span>
+      </button>`).join("") : `<p class="hint">ما لقيت نتائج — تقدر تكمل بالاسم اللي كتبته</p>`;
+  }, 300);
+});
+titleInput.addEventListener("blur", () => setTimeout(() => $("#ac").hidden = true, 200));
+$("#ac").addEventListener("mousedown", e => e.preventDefault());
+$("#ac").onclick = async e => {
+  const b = e.target.closest("button[data-id]"); if (!b) return;
+  $("#ac").hidden = true;
+  const d = await getDetails(b.dataset.type, b.dataset.id); if (!d) return;
+  pickedMeta = d;
+  const f = $("#form").elements;
+  f.title.value = d.title; f.year.value = d.year; f.rating.value = d.rating;
+  if (d.genre) f.genre.value = d.genre;
+  if (!newPoster) { f.posterUrl.value = d.poster; $("#posterPreview").src = d.poster; }
+  updateLinks({ ...d });
+};
+
 /* ---------- bulk add: many covers at once ---------- */
 let bulkItems = [];
 const nameFromFile = f => f.name.replace(/\.[^.]+$/, "").replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
@@ -253,6 +332,25 @@ async function addBulkFiles(files) {
     try { bulkItems.push({ title: nameFromFile(f), poster: await resizeImage(f) }); } catch {}
   }
   renderBulk();
+  bulkItems.forEach(b => { if (!b.meta && !b.tried) guessBulk(b); });
+}
+// Guess the title from the file name and pull year / rating / genre
+async function guessBulk(b, q = b.title) {
+  b.tried = true;
+  if (!looksLikeName(q)) return;
+  const [top] = await searchTitles(q);
+  if (!top) { b.meta = null; return renderBulkRow(b); }
+  b.meta = await getDetails(top.type, top.id);
+  if (b.meta && !b.edited) b.title = b.meta.title;
+  renderBulkRow(b);
+}
+function renderBulkRow(b) {
+  const i = bulkItems.indexOf(b); if (i < 0) return;
+  const row = $(`#bulkRows .bulk-row[data-i="${i}"]`); if (!row) return;
+  const inp = row.querySelector("input");
+  if (document.activeElement !== inp) inp.value = b.title;
+  row.querySelector(".guess").textContent = b.meta
+    ? `✓ ${b.meta.title} ${b.meta.year}${b.meta.rating ? " ★" + b.meta.rating : ""}` : (b.tried ? "" : "");
 }
 function renderBulk() {
   $("#bulkTitle").textContent = `إضافة متعددة (${bulkItems.length})`;
@@ -262,6 +360,7 @@ function renderBulk() {
       <img src="${b.poster}" alt="">
       <button type="button" class="rm" aria-label="إزالة">✕</button>
       <input value="${esc(b.title)}" placeholder="الاسم">
+      <span class="guess">${b.meta ? esc(`✓ ${b.meta.title} ${b.meta.year}${b.meta.rating ? " ★" + b.meta.rating : ""}`) : ""}</span>
     </div>`).join("");
 }
 $("#bulkFiles").onchange = async e => {
@@ -276,7 +375,15 @@ $("#bulkFiles").onchange = async e => {
   await addBulkFiles(files);
 };
 $("#bulkMore").onchange = async e => { const files = [...e.target.files]; e.target.value = ""; await addBulkFiles(files); };
-$("#bulkRows").oninput = e => { const r = e.target.closest(".bulk-row"); if (r) bulkItems[r.dataset.i].title = e.target.value; };
+let bulkTimer;
+$("#bulkRows").oninput = e => {
+  const r = e.target.closest(".bulk-row"); if (!r) return;
+  const b = bulkItems[r.dataset.i];
+  b.title = e.target.value; b.edited = true; b.meta = null;
+  r.querySelector(".guess").textContent = "";
+  clearTimeout(bulkTimer);
+  bulkTimer = setTimeout(() => guessBulk(b, b.title.trim()), 600);
+};
 $("#bulkRows").onclick = e => {
   if (!e.target.classList.contains("rm")) return;
   bulkItems.splice(e.target.closest(".bulk-row").dataset.i, 1); renderBulk();
@@ -285,9 +392,13 @@ $("#bulk").onclose = () => {
   if ($("#bulk").returnValue !== "save" || !bulkItems.length) { bulkItems = []; return; }
   const lists = [...document.querySelectorAll("#bulkLists input:checked")].map(c => c.name);
   const genre = $("#bulkGenre").value.trim(), t = Date.now().toString(36);
-  const added = bulkItems.filter(b => b.title.trim()).map((b, i) => ({
-    id: `u${t}${i}`, title: b.title.trim(), year: "", rating: "", genre, lists: lists.length ? lists : ["later"], poster: b.poster,
-  }));
+  const added = bulkItems.filter(b => b.title.trim()).map((b, i) => {
+    const m = b.meta || {};
+    const it = { id: `u${t}${i}`, title: b.title.trim(), year: m.year || "", rating: m.rating || "",
+      genre: genre || m.genre || "", lists: lists.length ? lists : ["later"], poster: b.poster };
+    if (m.imdb) { it.imdb = m.imdb; it.type = m.type; }
+    return it;
+  });
   lib.items.unshift(...added);
   bulkItems = [];
   commit();

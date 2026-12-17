@@ -1,5 +1,5 @@
 // Offline support: app shell cached; library.json network-first; posters cache-first.
-const V = "cl-v3";
+const V = "cl-v4";
 const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.json", "icons/icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

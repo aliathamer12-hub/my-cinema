@@ -109,3 +109,22 @@ dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(4px)}
 .bulk-row input:focus{border-color:var(--accent)}
 .bulk-row .rm{position:absolute;top:6px;inset-inline-end:6px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.75);color:#fff;cursor:pointer}
 @media(max-width:600px){.bulk-rows{grid-template-columns:repeat(2,1fr)}}
+
+.ac-wrap{position:relative}
+.ac{position:absolute;top:100%;inset-inline:0;margin-top:4px;z-index:5;background:var(--bg2);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 14px 40px rgba(0,0,0,.6);max-height:320px;overflow:auto}
+.ac[hidden]{display:none}
+.ac button{display:flex;gap:10px;align-items:center;width:100%;padding:8px 10px;border:0;background:none;cursor:pointer;text-align:start;color:var(--text)}
+.ac button:hover,.ac button.on{background:var(--card)}
+.ac img{width:34px;height:50px;object-fit:cover;border-radius:5px;background:var(--card);flex:none}
+.ac b{display:block;font-size:14px;font-weight:600}
+.ac small{color:var(--muted);font-size:12px}
+.ac .hint{padding:10px}
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.links:empty{display:none}
+.links a{font-size:12px;padding:5px 10px;border-radius:7px;background:var(--card);border:1px solid var(--line);color:var(--muted);text-decoration:none}
+.links a:hover{color:var(--text)}
+.links a.imdb{background:#f5c518;color:#000;border-color:#f5c518;font-weight:700}
+.btn.watch{background:#1f8f4e;color:#fff;text-decoration:none}
+.btn.watch[hidden]{display:none}
+.bulk-row .guess{font-size:11px;color:var(--gold);min-height:14px}
