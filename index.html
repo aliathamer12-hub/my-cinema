@@ -30,21 +30,20 @@
   <button class="icon-btn" id="settingsBtn" title="الإعدادات" aria-label="الإعدادات">⚙</button>
 </header>
 
-<nav class="tabs" id="tabs">
-  <button data-tab="continue">تابع المشاهدة <b></b></button>
-  <button data-tab="favorites">المفضلة <b></b></button>
-  <button data-tab="later">شاهد لاحقاً <b></b></button>
-  <button data-tab="all">الكل <b></b></button>
-</nav>
+<nav class="tabs" id="tabs"></nav>
 
 <div class="toolbar">
   <div class="chips" id="genres"></div>
+  <div class="tools">
+  <button class="icon-btn sm" id="listEditBtn" title="تعديل القائمة" aria-label="تعديل القائمة" hidden>✎</button>
   <select id="sort" aria-label="ترتيب">
     <option value="added">الأحدث إضافة</option>
     <option value="rating">الأعلى تقييماً</option>
     <option value="year">سنة الإنتاج</option>
     <option value="title">الاسم</option>
   </select>
+  <button class="icon-btn sm" id="viewBtn" title="تبديل العرض" aria-label="تبديل العرض">☰</button>
+  </div>
 </div>
 
 <main id="grid" class="grid"></main>
@@ -77,11 +76,7 @@
         <label>النوع<input name="genre" list="genreList" placeholder="اكشن، دراما…"></label>
         <datalist id="genreList"></datalist>
         <label>رابط الصورة (اختياري)<input name="posterUrl" dir="ltr" placeholder="https://…"></label>
-        <fieldset class="lists">
-          <label><input type="checkbox" name="continue"> تابع المشاهدة</label>
-          <label><input type="checkbox" name="favorites"> المفضلة</label>
-          <label><input type="checkbox" name="later"> شاهد لاحقاً</label>
-        </fieldset>
+        <fieldset class="lists" id="edLists"></fieldset>
         <div class="row">
           <label>الموسم<input name="season" inputmode="numeric"></label>
           <label>الحلقة<input name="episode" inputmode="numeric"></label>
@@ -103,11 +98,7 @@
   <form method="dialog" class="sheet">
     <div class="sheet-head"><h2 id="bulkTitle">إضافة متعددة</h2><button class="icon-btn" value="cancel" formnovalidate>✕</button></div>
     <div class="sheet-body col">
-      <fieldset class="lists" id="bulkLists">
-        <label><input type="checkbox" name="continue"> تابع المشاهدة</label>
-        <label><input type="checkbox" name="favorites"> المفضلة</label>
-        <label><input type="checkbox" name="later"> شاهد لاحقاً</label>
-      </fieldset>
+      <fieldset class="lists" id="bulkLists"></fieldset>
       <label>النوع لكل العناوين (اختياري)<input id="bulkGenre" list="genreList" placeholder="اكشن، دراما…"></label>
       <div id="bulkRows" class="bulk-rows"></div>
     </div>

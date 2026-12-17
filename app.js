@@ -2,7 +2,12 @@
 const $ = s => document.querySelector(s);
 const LS_LIB = "cl_lib", LS_CFG = "cl_cfg", LS_KEY = "cl_key";
 const SESSION_MS = 60 * 24 * 3600 * 1000; // شهرين
-const LIST_NAMES = { continue: "تابع المشاهدة", favorites: "المفضلة", later: "شاهد لاحقاً" };
+const BUILTIN = [["continue", "تابع المشاهدة"], ["favorites", "المفضلة"], ["later", "شاهد لاحقاً"]];
+// built-in lists + the user's own lists (stored inside the encrypted library)
+const allLists = () => [...BUILTIN.map(([id, name]) => ({ id, name })), ...(lib.lists || [])];
+const listCheckboxes = checked => allLists().map(l =>
+  `<label><input type="checkbox" name="${esc(l.id)}"${checked.includes(l.id) ? " checked" : ""}> ${esc(l.name)}</label>`).join("");
+let view = localStorage.getItem("cl_view") || "grid";
 
 let lib = { rev: 0, items: [] };
 let tab = localStorage.getItem("cl_tab") || "continue";
@@ -99,11 +104,14 @@ function visible() {
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 function render() {
-  document.querySelectorAll("#tabs button").forEach(b => {
-    const t = b.dataset.tab;
-    b.classList.toggle("on", t === tab);
-    b.querySelector("b").textContent = t === "all" ? lib.items.length : lib.items.filter(i => i.lists.includes(t)).length;
-  });
+  if (tab !== "all" && !allLists().some(l => l.id === tab)) tab = "continue";
+  const count = id => lib.items.filter(i => i.lists.includes(id)).length;
+  $("#tabs").innerHTML = [...allLists(), { id: "all", name: "الكل" }].map(l =>
+    `<button data-tab="${esc(l.id)}" class="${l.id === tab ? "on" : ""}">${esc(l.name)} <b>${l.id === "all" ? lib.items.length : count(l.id)}</b></button>`).join("") +
+    `<button class="add-list" data-add="1" title="قائمة جديدة">＋ قائمة</button>`;
+  $("#listEditBtn").hidden = !(lib.lists || []).some(l => l.id === tab);
+  $("#grid").classList.toggle("list", view === "list");
+  $("#viewBtn").textContent = view === "list" ? "▦" : "☰";
   const pool = lib.items.filter(it => tab === "all" || it.lists.includes(tab));
   const genres = [...new Set(pool.map(i => i.genre).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
   if (genre && !genres.includes(genre)) genre = "";
@@ -124,6 +132,7 @@ function render() {
       </div>
       <h3 title="${esc(it.title)}">${esc(it.title)}</h3>
       <p>${esc([it.year, it.genre].filter(Boolean).join(" • "))}</p>
+      <p class="sub">${it.rating ? `<span class="star">★ ${esc(it.rating)}</span>` : ""}${it.season ? ` الموسم ${it.season} • الحلقة ${it.episode || 1}` : ""}${it.lists.includes("favorites") ? ` <span class="fav">♥</span>` : ""}</p>
     </article>`).join("");
   document.querySelectorAll(".poster[data-p]").forEach(el => el.dataset.p && io.observe(el));
 }
@@ -137,7 +146,7 @@ async function openEditor(it) {
   $("#delBtn").hidden = !it;
   const d = it || { lists: tab === "all" ? ["later"] : [tab] };
   for (const k of ["title", "year", "rating", "genre", "season", "episode"]) f.elements[k].value = d[k] ?? "";
-  for (const k of Object.keys(LIST_NAMES)) f.elements[k].checked = d.lists.includes(k);
+  $("#edLists").innerHTML = listCheckboxes(d.lists);
   $("#posterPreview").src = "";
   pickedMeta = null; $("#ac").hidden = true; updateLinks(d);
   $("#dlg").returnValue = ""; $("#dlg").showModal();
@@ -167,7 +176,7 @@ function saveEditor() {
   const it = editing || { id: "u" + Date.now().toString(36), lists: [] };
   Object.assign(it, {
     title, year: f.year.value.trim(), rating: f.rating.value.trim(), genre: f.genre.value.trim(),
-    lists: Object.keys(LIST_NAMES).filter(k => f[k].checked),
+    lists: [...$("#edLists").querySelectorAll("input:checked")].map(c => c.name),
   });
   if (pickedMeta) { it.imdb = pickedMeta.imdb; it.type = pickedMeta.type; }
   const s = parseInt(f.season.value), e = parseInt(f.episode.value);
@@ -209,7 +218,7 @@ async function push() {
       if (cfg.privRepo) await put(cfg.privRepo, `posters/${it.id}.jpg`, tob64(raw), "poster: " + it.title);
       it.poster = `posters/${it.id}.jpg`; persist();
     }
-    const json = JSON.stringify({ rev: lib.rev, updated: new Date().toISOString().slice(0, 10), items: lib.items }, null, 1);
+    const json = JSON.stringify({ rev: lib.rev, updated: new Date().toISOString().slice(0, 10), lists: lib.lists || [], items: lib.items }, null, 1);
     const bytes = new TextEncoder().encode(json);
     await put(cfg.repo, "data.enc", tob64(await encryptBytes(bytes)), "update");
     if (cfg.privRepo) await put(cfg.privRepo, "library.json", tob64(bytes), "update library");
@@ -228,7 +237,31 @@ function showSync(msg, hideAfter) {
 }
 
 /* ---------- events ---------- */
-$("#tabs").onclick = e => { const b = e.target.closest("button"); if (!b) return; tab = b.dataset.tab; localStorage.setItem("cl_tab", tab); render(); scrollTo(0, 0); };
+$("#tabs").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.add) {
+    const name = (prompt("اسم القائمة الجديدة:") || "").trim(); if (!name) return;
+    const id = "c" + Date.now().toString(36);
+    (lib.lists ||= []).push({ id, name }); tab = id;
+  } else tab = b.dataset.tab;
+  localStorage.setItem("cl_tab", tab);
+  if (b.dataset.add) commit(); else render();
+  b.scrollIntoView({ inline: "nearest", block: "nearest" }); scrollTo(0, 0);
+};
+$("#listEditBtn").onclick = () => {
+  const l = (lib.lists || []).find(x => x.id === tab); if (!l) return;
+  const name = prompt("اسم القائمة (اتركه فارغاً لحذف القائمة):", l.name);
+  if (name === null) return;
+  if (name.trim()) l.name = name.trim();
+  else {
+    if (!confirm(`حذف قائمة "${l.name}"؟ العناوين نفسها ما تنحذف، بس تنشال من هذه القائمة.`)) return;
+    lib.lists = lib.lists.filter(x => x !== l);
+    lib.items.forEach(i => i.lists = i.lists.filter(x => x !== l.id));
+    tab = "all";
+  }
+  commit();
+};
+$("#viewBtn").onclick = () => { view = view === "list" ? "grid" : "list"; localStorage.setItem("cl_view", view); render(); };
 $("#genres").onclick = e => { const b = e.target.closest("button"); if (!b) return; genre = b.dataset.g; render(); };
 $("#q").oninput = render;
 $("#sort").onchange = render;
@@ -368,7 +401,7 @@ $("#bulkFiles").onchange = async e => {
   if (!files.length) return;
   bulkItems = [];
   const d = $("#bulk");
-  d.querySelectorAll("#bulkLists input").forEach(c => c.checked = c.name === (tab === "all" ? "later" : tab));
+  $("#bulkLists").innerHTML = listCheckboxes([tab === "all" ? "later" : tab]);
   $("#bulkGenre").value = "";
   $("#bulkRows").innerHTML = `<p class="hint">جاري تجهيز ${files.length} صورة…</p>`;
   d.returnValue = ""; d.showModal();
