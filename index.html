@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div id="lockScreen" class="lock" hidden>
@@ -35,6 +35,7 @@
 <div class="toolbar">
   <div class="chips" id="genres"></div>
   <div class="tools">
+  <button class="pick-btn" id="pickBtn" hidden>＋ أفلام للقائمة</button>
   <button class="icon-btn sm" id="listEditBtn" title="تعديل القائمة" aria-label="تعديل القائمة" hidden>✎</button>
   <select id="sort" aria-label="ترتيب">
     <option value="added">الأحدث إضافة</option>
@@ -111,6 +112,23 @@
   </form>
 </dialog>
 
+<!-- Pick many existing titles for one list -->
+<dialog id="picker">
+  <form method="dialog" class="sheet">
+    <div class="sheet-head"><h2 id="pickTitle">إضافة للقائمة</h2><button class="icon-btn" value="cancel" formnovalidate>✕</button></div>
+    <div class="sheet-body col">
+      <input id="pickQ" type="search" placeholder="ابحث في مكتبتك…" autocomplete="off" class="pick-search">
+      <div id="pickGrid" class="pick-grid"></div>
+    </div>
+    <div class="sheet-foot">
+      <span class="hint" id="pickCount"></span>
+      <span class="spacer"></span>
+      <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>
+      <button class="btn primary" value="save">حفظ</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Settings dialog -->
 <dialog id="settings">
   <form method="dialog" class="sheet narrow">
@@ -127,6 +145,6 @@
   </form>
 </dialog>
 
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

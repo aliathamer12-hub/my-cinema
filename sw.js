@@ -1,7 +1,7 @@
 // Offline support. App files: always ask the server first (bypassing the browser cache) so updates show at once.
 // Encrypted posters: cache-first (they never change for the same file name).
-const V = "cl-v6";
-const SHELL = ["./", "index.html", "style.css?v=6", "app.js?v=6", "manifest.json", "icons/icon-192.png"];
+const V = "cl-v7";
+const SHELL = ["./", "index.html", "style.css?v=7", "app.js?v=7", "manifest.json", "icons/icon-192.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))));
   self.skipWaiting();

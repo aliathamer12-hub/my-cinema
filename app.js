@@ -110,6 +110,7 @@ function render() {
     `<button data-tab="${esc(l.id)}" class="${l.id === tab ? "on" : ""}">${esc(l.name)} <b>${l.id === "all" ? lib.items.length : count(l.id)}</b></button>`).join("") +
     `<button class="add-list" data-add="1" title="قائمة جديدة">＋ قائمة</button>`;
   $("#listEditBtn").hidden = !(lib.lists || []).some(l => l.id === tab);
+  $("#pickBtn").hidden = tab === "all";
   $("#grid").classList.toggle("list", view === "list");
   $("#viewBtn").textContent = view === "list" ? "▦" : "☰";
   const pool = lib.items.filter(it => tab === "all" || it.lists.includes(tab));
@@ -245,7 +246,7 @@ $("#tabs").onclick = e => {
     (lib.lists ||= []).push({ id, name }); tab = id;
   } else tab = b.dataset.tab;
   localStorage.setItem("cl_tab", tab);
-  if (b.dataset.add) commit(); else render();
+  if (b.dataset.add) { commit(); openPicker(tab); } else render();
   b.scrollIntoView({ inline: "nearest", block: "nearest" }); scrollTo(0, 0);
 };
 $("#listEditBtn").onclick = () => {
@@ -261,6 +262,53 @@ $("#listEditBtn").onclick = () => {
   }
   commit();
 };
+/* ---------- pick many existing titles for a list ---------- */
+let pickList = null, picked = new Set();
+const pio = new IntersectionObserver(es => es.forEach(async e => {
+  if (!e.isIntersecting) return; pio.unobserve(e.target);
+  const url = await posterURL(e.target.dataset.p);
+  if (url) e.target.querySelector("img").src = url;
+}), { root: null, rootMargin: "300px" });
+function openPicker(listId) {
+  const l = allLists().find(x => x.id === listId); if (!l) return;
+  pickList = listId;
+  picked = new Set(lib.items.filter(i => i.lists.includes(listId)).map(i => i.id));
+  $("#pickTitle").textContent = `إضافة أفلام إلى «${l.name}»`;
+  $("#pickQ").value = "";
+  renderPicker();
+  $("#picker").returnValue = ""; $("#picker").showModal();
+}
+function renderPicker() {
+  const q = $("#pickQ").value.trim().toLowerCase();
+  const arr = lib.items.filter(i => !q || i.title.toLowerCase().includes(q));
+  pio.disconnect();
+  $("#pickGrid").innerHTML = arr.map(i => `
+    <button type="button" class="pick${picked.has(i.id) ? " on" : ""}" data-id="${esc(i.id)}" data-p="${esc(i.poster || "")}">
+      <span class="pp"><img alt=""><i>${esc(i.title)}</i></span><b>${esc(i.title)}</b>
+    </button>`).join("") || `<p class="hint">ما في نتائج</p>`;
+  $("#pickGrid").querySelectorAll(".pick[data-p]").forEach(el => el.dataset.p && pio.observe(el));
+  $("#pickCount").textContent = `محدد: ${picked.size}`;
+}
+$("#pickBtn").onclick = () => openPicker(tab);
+$("#pickQ").oninput = renderPicker;
+$("#pickGrid").onclick = e => {
+  const b = e.target.closest(".pick"); if (!b) return;
+  const id = b.dataset.id;
+  picked.has(id) ? picked.delete(id) : picked.add(id);
+  b.classList.toggle("on", picked.has(id));
+  $("#pickCount").textContent = `محدد: ${picked.size}`;
+};
+$("#picker").onclose = () => {
+  if ($("#picker").returnValue !== "save" || !pickList) return;
+  let changed = 0;
+  for (const it of lib.items) {
+    const has = it.lists.includes(pickList), want = picked.has(it.id);
+    if (want && !has) { it.lists.push(pickList); changed++; }
+    else if (!want && has) { it.lists = it.lists.filter(x => x !== pickList); changed++; }
+  }
+  if (changed) commit();
+};
+
 $("#viewBtn").onclick = () => { view = view === "list" ? "grid" : "list"; localStorage.setItem("cl_view", view); render(); };
 $("#genres").onclick = e => { const b = e.target.closest("button"); if (!b) return; genre = b.dataset.g; render(); };
 $("#q").oninput = render;
