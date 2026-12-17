@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مكتبتي السينمائية</title>
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="lockScreen" class="lock" hidden>
+  <form id="lockForm" class="lock-box">
+    <img src="icons/icon-192.png" alt="">
+    <h1>مكتبتي السينمائية</h1>
+    <p>اكتب الرمز للدخول. يبقى هذا الجهاز مفتوحاً لمدة شهرين.</p>
+    <input id="pw" type="password" placeholder="الرمز" autocomplete="current-password" required>
+    <button class="btn primary">دخول</button>
+    <span id="lockErr" class="err"></span>
+  </form>
+</div>
+
+<header class="top">
+  <div class="brand"><img src="icons/icon-192.png" alt=""><span>مكتبتي</span></div>
+  <div class="search"><input id="q" type="search" placeholder="ابحث عن فيلم أو مسلسل…" autocomplete="off"></div>
+  <button class="icon-btn" id="settingsBtn" title="الإعدادات" aria-label="الإعدادات">⚙</button>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="continue">تابع المشاهدة <b></b></button>
+  <button data-tab="favorites">المفضلة <b></b></button>
+  <button data-tab="later">شاهد لاحقاً <b></b></button>
+  <button data-tab="all">الكل <b></b></button>
+</nav>
+
+<div class="toolbar">
+  <div class="chips" id="genres"></div>
+  <select id="sort" aria-label="ترتيب">
+    <option value="added">الأحدث إضافة</option>
+    <option value="rating">الأعلى تقييماً</option>
+    <option value="year">سنة الإنتاج</option>
+    <option value="title">الاسم</option>
+  </select>
+</div>
+
+<main id="grid" class="grid"></main>
+<p id="empty" class="empty" hidden>لا توجد عناصر هنا.</p>
+
+<button class="fab" id="addBtn" aria-label="إضافة">＋</button>
+<div id="syncBadge" class="sync-badge" hidden></div>
+
+<!-- Details / edit dialog -->
+<dialog id="dlg">
+  <form method="dialog" id="form" class="sheet">
+    <div class="sheet-head">
+      <h2 id="dlgTitle">إضافة عنوان</h2>
+      <button class="icon-btn" value="cancel" formnovalidate aria-label="إغلاق">✕</button>
+    </div>
+    <div class="sheet-body">
+      <label class="poster-drop" id="posterDrop">
+        <img id="posterPreview" alt="">
+        <span>اضغط لاختيار صورة الغلاف</span>
+        <input type="file" id="posterFile" accept="image/*" hidden>
+      </label>
+      <div class="fields">
+        <label>الاسم<input name="title" required></label>
+        <div class="row">
+          <label>السنة<input name="year" inputmode="numeric" maxlength="4"></label>
+          <label>التقييم<input name="rating" inputmode="decimal" maxlength="3"></label>
+        </div>
+        <label>النوع<input name="genre" list="genreList" placeholder="اكشن، دراما…"></label>
+        <datalist id="genreList"></datalist>
+        <label>رابط الصورة (اختياري)<input name="posterUrl" dir="ltr" placeholder="https://…"></label>
+        <fieldset class="lists">
+          <label><input type="checkbox" name="continue"> تابع المشاهدة</label>
+          <label><input type="checkbox" name="favorites"> المفضلة</label>
+          <label><input type="checkbox" name="later"> شاهد لاحقاً</label>
+        </fieldset>
+        <div class="row">
+          <label>الموسم<input name="season" inputmode="numeric"></label>
+          <label>الحلقة<input name="episode" inputmode="numeric"></label>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn danger" id="delBtn">حذف</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" value="cancel" formnovalidate>إلغاء</button>
+      <button class="btn primary" value="save" id="saveBtn">حفظ</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Settings dialog -->
+<dialog id="settings">
+  <form method="dialog" class="sheet narrow">
+    <div class="sheet-head"><h2>المزامنة مع GitHub</h2><button class="icon-btn" value="cancel" formnovalidate>✕</button></div>
+    <div class="sheet-body col">
+      <p class="hint">لكي تظهر إضافاتك على كل أجهزتك، ضع هنا رمز وصول (Token) من GitHub بصلاحية <b>Contents: Read and write</b> على المستودعين فقط. يُحفظ الرمز على هذا الجهاز فقط.</p>
+      <label>مستودع الموقع (مشفّر)<input id="sRepo" dir="ltr" placeholder="user/my-cinema"></label>
+      <label>المستودع الخاص (نسخة أصلية)<input id="sPriv" dir="ltr" placeholder="user/my-cinema-private"></label>
+      <label>Token<input id="sToken" type="password" dir="ltr" autocomplete="off"></label>
+      <p class="hint" id="sStatus"></p>
+      <button type="button" class="btn ghost" id="lockBtn">قفل هذا الجهاز وتسجيل الخروج</button>
+    </div>
+    <div class="sheet-foot"><span class="spacer"></span><button class="btn primary" value="save" id="sSave">حفظ</button></div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

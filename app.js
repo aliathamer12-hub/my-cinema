@@ -1,0 +1,275 @@
+"use strict";
+const $ = s => document.querySelector(s);
+const LS_LIB = "cl_lib", LS_CFG = "cl_cfg", LS_KEY = "cl_key";
+const SESSION_MS = 60 * 24 * 3600 * 1000; // شهرين
+const LIST_NAMES = { continue: "تابع المشاهدة", favorites: "المفضلة", later: "شاهد لاحقاً" };
+
+let lib = { rev: 0, items: [] };
+let tab = localStorage.getItem("cl_tab") || "continue";
+let genre = "", editing = null, newPoster = null, KEY = null;
+const cfg = Object.assign({ repo: defaultRepo(), privRepo: "", token: "" }, JSON.parse(localStorage.getItem(LS_CFG) || "{}"));
+if (!cfg.privRepo && cfg.repo) cfg.privRepo = cfg.repo + "-private";
+
+function defaultRepo() {
+  const h = location.hostname;
+  if (!h.endsWith(".github.io")) return "";
+  const seg = location.pathname.split("/").filter(Boolean)[0];
+  return h.split(".")[0] + "/" + (seg || h);
+}
+
+/* ---------- crypto (AES-256-GCM, PBKDF2-SHA256) ---------- */
+const ub64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+function tob64(buf) { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); }
+async function decryptBytes(buf) {
+  const b = new Uint8Array(buf);
+  return crypto.subtle.decrypt({ name: "AES-GCM", iv: b.subarray(0, 12) }, KEY, b.subarray(12));
+}
+async function encryptBytes(data) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, KEY, data));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
+}
+async function unlock(pw) {
+  const v = await (await fetch("vault.json", { cache: "no-store" })).json();
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: ub64(v.salt), iterations: v.iter }, base, 256);
+  KEY = await crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["encrypt", "decrypt"]);
+  await decryptBytes(ub64(v.check)); // throws if wrong password
+  localStorage.setItem(LS_KEY, JSON.stringify({ k: tob64(bits), exp: Date.now() + SESSION_MS }));
+}
+async function restoreSession() {
+  const s = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+  if (!s || s.exp < Date.now()) { localStorage.removeItem(LS_KEY); return false; }
+  KEY = await crypto.subtle.importKey("raw", ub64(s.k), "AES-GCM", false, ["encrypt", "decrypt"]);
+  return true;
+}
+function lock() {
+  localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_LIB);
+  location.reload();
+}
+
+/* ---------- data ---------- */
+async function load() {
+  let remote = null;
+  try {
+    const r = await fetch("data.enc", { cache: "no-store" });
+    remote = JSON.parse(new TextDecoder().decode(await decryptBytes(await r.arrayBuffer())));
+  } catch (e) { console.warn("data.enc", e); }
+  const local = JSON.parse(localStorage.getItem(LS_LIB) || "null");
+  const rRev = remote ? (remote.rev || 0) : -1;
+  const useLocal = local && local.rev > rRev;
+  lib = useLocal ? local : (remote || local || lib);
+  render();
+  if (useLocal) { if (cfg.token) push(); else showSync("محفوظ على هذا الجهاز"); }
+}
+function persist() { localStorage.setItem(LS_LIB, JSON.stringify(lib)); }
+
+/* ---------- posters (decrypted on demand) ---------- */
+const posterCache = new Map();
+async function posterURL(p) {
+  if (!p || /^(data:|https?:|blob:)/.test(p)) return p;
+  if (posterCache.has(p)) return posterCache.get(p);
+  const job = fetch(p.replace(/\.\w+$/, ".bin")).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+    .then(decryptBytes).then(b => URL.createObjectURL(new Blob([b])));
+  posterCache.set(p, job);
+  return job.catch(() => { posterCache.delete(p); return ""; });
+}
+const io = new IntersectionObserver(es => es.forEach(async e => {
+  if (!e.isIntersecting) return;
+  io.unobserve(e.target);
+  const url = await posterURL(e.target.dataset.p);
+  if (url) { const img = new Image(); img.alt = ""; img.src = url; e.target.querySelector(".ph").after(img); }
+}), { rootMargin: "400px" });
+
+/* ---------- render ---------- */
+function visible() {
+  const q = $("#q").value.trim().toLowerCase();
+  let arr = lib.items.filter(it =>
+    (tab === "all" || it.lists.includes(tab)) && (!genre || it.genre === genre) &&
+    (!q || it.title.toLowerCase().includes(q)));
+  const s = $("#sort").value;
+  if (s === "rating") arr.sort((a, b) => (+b.rating || 0) - (+a.rating || 0));
+  else if (s === "year") arr.sort((a, b) => (+b.year || 0) - (+a.year || 0));
+  else if (s === "title") arr.sort((a, b) => a.title.localeCompare(b.title, "ar"));
+  return arr;
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function render() {
+  document.querySelectorAll("#tabs button").forEach(b => {
+    const t = b.dataset.tab;
+    b.classList.toggle("on", t === tab);
+    b.querySelector("b").textContent = t === "all" ? lib.items.length : lib.items.filter(i => i.lists.includes(t)).length;
+  });
+  const pool = lib.items.filter(it => tab === "all" || it.lists.includes(tab));
+  const genres = [...new Set(pool.map(i => i.genre).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+  if (genre && !genres.includes(genre)) genre = "";
+  $("#genres").innerHTML = ["", ...genres].map(g =>
+    `<button data-g="${esc(g)}" class="${g === genre ? "on" : ""}">${g ? esc(g) : "الكل"}</button>`).join("");
+  $("#genreList").innerHTML = [...new Set(lib.items.map(i => i.genre).filter(Boolean))].map(g => `<option value="${esc(g)}">`).join("");
+
+  const arr = visible();
+  $("#empty").hidden = arr.length > 0;
+  io.disconnect();
+  $("#grid").innerHTML = arr.map((it, n) => `
+    <article class="card" data-id="${esc(it.id)}" style="animation-delay:${Math.min(n, 24) * 15}ms">
+      <div class="poster" data-p="${esc(it.poster || "")}">
+        <div class="ph">${esc(it.title)}</div>
+        ${it.rating ? `<span class="badge">${esc(it.rating)}</span>` : ""}
+        ${it.lists.includes("favorites") && tab !== "favorites" ? `<span class="heart">♥</span>` : ""}
+        ${it.season ? `<span class="ep">الموسم ${it.season} • الحلقة ${it.episode || 1}</span>` : ""}
+      </div>
+      <h3 title="${esc(it.title)}">${esc(it.title)}</h3>
+      <p>${esc([it.year, it.genre].filter(Boolean).join(" • "))}</p>
+    </article>`).join("");
+  document.querySelectorAll(".poster[data-p]").forEach(el => el.dataset.p && io.observe(el));
+}
+
+/* ---------- editor ---------- */
+async function openEditor(it) {
+  editing = it || null; newPoster = null;
+  const f = $("#form");
+  f.reset();
+  $("#dlgTitle").textContent = it ? it.title : "إضافة عنوان";
+  $("#delBtn").hidden = !it;
+  const d = it || { lists: tab === "all" ? ["later"] : [tab] };
+  for (const k of ["title", "year", "rating", "genre", "season", "episode"]) f.elements[k].value = d[k] ?? "";
+  for (const k of Object.keys(LIST_NAMES)) f.elements[k].checked = d.lists.includes(k);
+  $("#posterPreview").src = "";
+  $("#dlg").returnValue = ""; $("#dlg").showModal();
+  if (d.poster) $("#posterPreview").src = await posterURL(d.poster);
+}
+
+function resizeImage(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const W = 400, H = 600, c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const r = Math.max(W / img.width, H / img.height), w = img.width * r, h = img.height * r;
+      c.getContext("2d").drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+      URL.revokeObjectURL(img.src);
+      res(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = rej;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function saveEditor() {
+  const f = $("#form").elements;
+  const title = f.title.value.trim();
+  if (!title) return;
+  const it = editing || { id: "u" + Date.now().toString(36), lists: [] };
+  Object.assign(it, {
+    title, year: f.year.value.trim(), rating: f.rating.value.trim(), genre: f.genre.value.trim(),
+    lists: Object.keys(LIST_NAMES).filter(k => f[k].checked),
+  });
+  const s = parseInt(f.season.value), e = parseInt(f.episode.value);
+  if (s) { it.season = s; it.episode = e || 1; } else { delete it.season; delete it.episode; }
+  if (newPoster) it.poster = newPoster;
+  else if (f.posterUrl.value.trim()) it.poster = f.posterUrl.value.trim();
+  if (!editing) lib.items.unshift(it);
+  commit();
+}
+
+function commit() {
+  lib.rev = Date.now();
+  persist(); render();
+  if (cfg.token && cfg.repo) push();
+  else showSync("محفوظ على هذا الجهاز");
+}
+
+/* ---------- GitHub sync: encrypted → public site repo, plain → private repo ---------- */
+let pushing = false, again = false;
+async function gh(repo, path, opt = {}) {
+  const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path}`, {
+    ...opt, headers: { Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json" },
+  });
+  if (!r.ok && r.status !== 404) throw new Error(r.status + " " + (await r.text()).slice(0, 120));
+  return r.status === 404 ? null : r.json();
+}
+async function put(repo, path, b64content, message) {
+  const cur = await gh(repo, path);
+  await gh(repo, path, { method: "PUT", body: JSON.stringify({ message, content: b64content, sha: cur?.sha }) });
+}
+async function push() {
+  if (pushing) { again = true; return; }
+  pushing = true; showSync("جاري المزامنة…");
+  try {
+    for (const it of lib.items) {
+      if (!it.poster || !it.poster.startsWith("data:")) continue;
+      const raw = ub64(it.poster.split(",")[1]);
+      await put(cfg.repo, `posters/${it.id}.bin`, tob64(await encryptBytes(raw)), "poster");
+      if (cfg.privRepo) await put(cfg.privRepo, `posters/${it.id}.jpg`, tob64(raw), "poster: " + it.title);
+      it.poster = `posters/${it.id}.jpg`; persist();
+    }
+    const json = JSON.stringify({ rev: lib.rev, updated: new Date().toISOString().slice(0, 10), items: lib.items }, null, 1);
+    const bytes = new TextEncoder().encode(json);
+    await put(cfg.repo, "data.enc", tob64(await encryptBytes(bytes)), "update");
+    if (cfg.privRepo) await put(cfg.privRepo, "library.json", tob64(bytes), "update library");
+    showSync("تمت المزامنة ✓", 2500);
+  } catch (e) {
+    showSync("فشلت المزامنة – سيُعاد لاحقاً"); console.error(e);
+  } finally {
+    pushing = false;
+    if (again) { again = false; push(); }
+  }
+}
+let syncT;
+function showSync(msg, hideAfter) {
+  const el = $("#syncBadge"); el.textContent = msg; el.hidden = false;
+  clearTimeout(syncT); if (hideAfter) syncT = setTimeout(() => el.hidden = true, hideAfter);
+}
+
+/* ---------- events ---------- */
+$("#tabs").onclick = e => { const b = e.target.closest("button"); if (!b) return; tab = b.dataset.tab; localStorage.setItem("cl_tab", tab); render(); scrollTo(0, 0); };
+$("#genres").onclick = e => { const b = e.target.closest("button"); if (!b) return; genre = b.dataset.g; render(); };
+$("#q").oninput = render;
+$("#sort").onchange = render;
+$("#grid").onclick = e => { const c = e.target.closest(".card"); if (c) openEditor(lib.items.find(i => i.id === c.dataset.id)); };
+$("#addBtn").onclick = () => openEditor(null);
+$("#posterFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  newPoster = await resizeImage(f); $("#posterPreview").src = newPoster;
+};
+$("#form").elements.posterUrl.oninput = e => { if (!newPoster) $("#posterPreview").src = e.target.value; };
+$("#dlg").onclose = () => { if ($("#dlg").returnValue === "save") saveEditor(); };
+$("#delBtn").onclick = () => {
+  if (!editing || !confirm(`حذف "${editing.title}"؟`)) return;
+  lib.items = lib.items.filter(i => i !== editing);
+  $("#dlg").close(); commit();
+};
+
+$("#settingsBtn").onclick = () => {
+  $("#sRepo").value = cfg.repo; $("#sPriv").value = cfg.privRepo; $("#sToken").value = cfg.token;
+  const s = JSON.parse(localStorage.getItem(LS_KEY) || "{}");
+  $("#sStatus").textContent = (cfg.token ? "المزامنة مفعّلة." : "المزامنة غير مفعّلة — الإضافات تُحفظ على هذا الجهاز فقط.") +
+    (s.exp ? " الجلسة تنتهي في " + new Date(s.exp).toLocaleDateString("ar") : "");
+  $("#settings").returnValue = ""; $("#settings").showModal();
+};
+$("#settings").onclose = () => {
+  if ($("#settings").returnValue !== "save") return;
+  cfg.repo = $("#sRepo").value.trim(); cfg.privRepo = $("#sPriv").value.trim(); cfg.token = $("#sToken").value.trim();
+  localStorage.setItem(LS_CFG, JSON.stringify(cfg));
+  if (cfg.token && cfg.repo) push();
+};
+$("#lockBtn").onclick = lock;
+
+$("#lockForm").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("#lockForm button"), err = $("#lockErr");
+  btn.disabled = true; err.textContent = "";
+  try { await unlock($("#pw").value); start(); }
+  catch { err.textContent = "الرمز غير صحيح"; KEY = null; }
+  btn.disabled = false;
+};
+
+async function start() {
+  document.body.classList.remove("locked");
+  $("#lockScreen").hidden = true;
+  await load();
+}
+
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+restoreSession().then(ok => ok ? start() : ($("#lockScreen").hidden = false, $("#pw").focus()));
